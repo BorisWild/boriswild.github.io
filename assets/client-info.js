@@ -27,7 +27,7 @@ function local(){
 function ipValue(result,family){if(result.status==='rejected')return errorText(result.reason);const ip=result.value?.ip;if(typeof ip!=='string'||!ip||(family===4?!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip):!ip.includes(':')))return 'Некорректный ответ API';return ip;}
 function networkData(g){
  const c=g.connection||{},t=g.timezone||{};
- render('network',[['IP запроса IPWhois',g.ip],['Версия IP',g.type],['ASN',c.asn?'AS'+c.asn:undefined],['ISP',c.isp],['Организация',c.org],['Домен сети (не PTR)',c.domain],['Тип сети (по базе IP)',c.type],['Регистратор RIR',c.rir]]);
+ render('network',[['Источник',g.source||'IPWhois'],['IP запроса',g.ip],['Версия IP',g.type],['ASN',c.asn?'AS'+c.asn:undefined],['ISP',c.isp],['Организация',c.org],['Домен сети (не PTR)',c.domain],['Тип сети (по базе IP)',c.type],['Регистратор RIR',c.rir]]);
  render('location',[['Страна',g.country],['Код страны',g.country_code],['Регион',g.region],['Город',g.city],['Континент',g.continent],['Почтовый индекс',g.postal],['Координаты по IP',Number.isFinite(g.latitude)&&Number.isFinite(g.longitude)?g.latitude+', '+g.longitude:undefined],['Часовой пояс IP',t.id],['UTC offset IP',t.utc]]);
 }
 let busy=false;
@@ -35,10 +35,10 @@ async function refresh(){
  if(busy)return;busy=true;byId('refresh').disabled=true;byId('copy').disabled=true;byId('copy-fallback').hidden=true;byId('copy-status').textContent='';
  try{
  local();render('addresses',[['IPv4','Проверка…'],['IPv6','Проверка…']]);render('network',[['Статус','Проверка…']]);render('location',[['Статус','Проверка…']]);byId('status').textContent='Проверяем внешние IP и данные сети…';
- const [v4,v6,geo]=await Promise.allSettled([request('https://api.ipify.org?format=json'),request('https://api6.ipify.org?format=json'),request('https://ipwho.is/')]);
+ const [v4,v6,geo]=await Promise.allSettled([request('https://api.ipify.org?format=json'),request('https://api6.ipify.org?format=json'),request('https://ipwho.is/').then(g=>{if(g.success!==true)throw Error('IPWhois unavailable');return g;}).catch(async()=>{const p=await request('https://ipapi.co/json/');if(p.error||!p.ip)throw Error('IP API unavailable');return {success:true,ip:p.ip,type:p.version,country:p.country_name,country_code:p.country_code,region:p.region,city:p.city,continent:p.continent_code,postal:p.postal,latitude:p.latitude,longitude:p.longitude,connection:{asn:p.asn?.replace(/^AS/i,''),org:p.org},timezone:{id:p.timezone,utc:p.utc_offset},source:'ipapi.co'};})]);
  render('addresses',[['IPv4 (ipify)',ipValue(v4,4)],['IPv6 (ipify)',ipValue(v6,6)]]);
  const ok=geo.status==='fulfilled'&&geo.value?.success===true&&typeof geo.value.ip==='string';
- if(ok)networkData(geo.value);else{const reason=geo.status==='rejected'?errorText(geo.reason):'IPWhois не вернул данные';render('network',[['Статус',reason]]);render('location',[['Статус',reason]]);}
+ if(ok)networkData(geo.value);else{const reason=geo.status==='rejected'?errorText(geo.reason):'IP API не вернул данные';render('network',[['Статус',reason]]);render('location',[['Статус',reason]]);}
  byId('status').textContent='Проверка завершена · '+new Date().toLocaleTimeString()+'. Недоступные поля могут быть ограничены браузером или API.';
  }catch(e){byId('status').textContent='Ошибка диагностики: '+errorText(e);}
  finally{busy=false;byId('refresh').disabled=false;byId('copy').disabled=false;}
